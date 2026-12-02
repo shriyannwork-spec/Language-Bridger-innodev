@@ -46,14 +46,13 @@ del{color:var(--bad)}ins{color:var(--good);text-decoration:none;font-weight:600}
 <script type="text/babel">
 const { useState, useEffect } = React;
 
-// ---- Settings
-const BACKEND_URL = "http://localhost:8000";   // where "uvicorn main:app --reload" runs
+
+const BACKEND_URL = "http://localhost:8000";  
 const LANGUAGES = ["Hindi", "Bengali", "Tamil", "Marathi", "Telugu", "Gujarati", "Urdu"];
-const USERNAME = "student";                    // no login yet: all words saved under this name
+const USERNAME = "student";                
 const TABS = ["Explain", "Writing coach", "Quiz", "My words"];
 
-// ---- Backend helpers
-// GET if no data is given, POST (JSON) if data is given. Throws Error with a readable message.
+
 async function callBackend(path, data) {
   let response;
   try {
@@ -75,7 +74,7 @@ async function callBackend(path, data) {
   return result;
 }
 
-// Tracks loading / error / result for one backend call. Use: const [{loading,error,result}, run] = useApi()
+
 function useApi() {
   const [state, setState] = useState({ loading: false, error: "", result: null });
   async function run(path, data) {
@@ -89,10 +88,9 @@ function useApi() {
   return [state, run];
 }
 
-// ---- Small shared pieces
+
 const ErrorMessage = ({ text }) => text ? <p className="error-box" role="alert">{text}</p> : null;
 
-// Textarea + action button, used by Explain and Writing coach
 function TextCard({ title, label, placeholder, minLength, button, busy, loading, onSubmit, showCount }) {
   const [text, setText] = useState("");
   return (
@@ -111,7 +109,7 @@ function TextCard({ title, label, placeholder, minLength, button, busy, loading,
   );
 }
 
-// Table of words, used by Explain and My words
+
 function WordsTable({ words, nativeLabel }) {
   return (
     <div className="table-wrap">
@@ -127,7 +125,6 @@ function WordsTable({ words, nativeLabel }) {
   );
 }
 
-// ---- Screens
 function Explain({ language }) {
   const [{ loading, error, result }, run] = useApi();
   return (
@@ -263,7 +260,6 @@ function MyWords() {
   );
 }
 
-// ---- App
 function App() {
   const [tab, setTab] = useState("Explain");
   const [language, setLanguage] = useState("Hindi");
