@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Language Bridger</title>
+<style>
+:root{--background:#F2F5F7;--card:#fff;--text:#14233B;--muted:#54647C;--border:#D1DBE4;--accent:#0B6E5F;--on-accent:#fff;--good:#1B7F3B;--bad:#B3261E;--soft:#D3EEE8}
+@media (prefers-color-scheme:dark){:root{--background:#0D1620;--card:#14212E;--text:#E7EEF5;--muted:#9DAFC3;--border:#27394B;--accent:#4FCDB6;--on-accent:#06211C;--good:#6AD58C;--bad:#FF8F85;--soft:#16373A;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 16px 40px;background:var(--background);color:var(--text);font:16px/1.55 system-ui,"Noto Sans Devanagari","Nirmala UI",sans-serif}
+#root{max-width:760px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0;font-size:1.6rem}h1 span{color:var(--accent)}
+h2{margin:0 0 8px;font-size:1.05rem}h2.gap{margin-top:14px}
+p{margin:0 0 8px}
+.muted{color:var(--muted)}.good{color:var(--good)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stack{display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);cursor:pointer}
+button.selected,button.main{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+select,textarea{padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--background)}
+textarea{width:100%;min-height:150px;margin-bottom:8px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.options{display:grid;gap:8px;margin:10px 0}
+.options button{text-align:left}
+.options button.correct{background:var(--soft);border-color:var(--good)}
+.options button.wrong{border-color:var(--bad)}
+.pill{font-size:.8rem;padding:2px 10px;border-radius:99px;border:1px solid var(--border)}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:420px}
+th,td{text-align:left;padding:8px;border-top:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:500;border:0}
+del{color:var(--bad)}ins{color:var(--good);text-decoration:none;font-weight:600}
+.error-box{padding:10px 14px;border-radius:8px;border:1px solid var(--bad);color:var(--bad)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.0/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+// ---- Settings
+const BACKEND_URL = "http://localhost:8000";   // where "uvicorn main:app --reload" runs
+const LANGUAGES = ["Hindi", "Bengali", "Tamil", "Marathi", "Telugu", "Gujarati", "Urdu"];
+const USERNAME = "student";                    // no login yet: all words saved under this name
+const TABS = ["Explain", "Writing coach", "Quiz", "My words"];
+
+// ---- Backend helpers
+// GET if no data is given, POST (JSON) if data is given. Throws Error with a readable message.
+async function callBackend(path, data) {
+  let response;
+  try {
+    response = await fetch(BACKEND_URL + path, data && {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  } catch {
+    throw new Error("Cannot reach the backend. Is it running at " + BACKEND_URL + "?");
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const d = result.detail;
+    throw new Error(typeof d === "string" ? d
+      : Array.isArray(d) ? d.map(i => i.msg).join(", ")
+      : "Request failed (code " + response.status + ")");
+  }
+  return result;
+}
+
+// Tracks loading / error / result for one backend call. Use: const [{loading,error,result}, run] = useApi()
+function useApi() {
+  const [state, setState] = useState({ loading: false, error: "", result: null });
+  async function run(path, data) {
+    setState({ loading: true, error: "", result: null });
+    try {
+      setState({ loading: false, error: "", result: await callBackend(path, data) });
+    } catch (err) {
+      setState({ loading: false, error: err.message, result: null });
+    }
+  }
+  return [state, run];
+}
+
+// ---- Small shared pieces
+const ErrorMessage = ({ text }) => text ? <p className="error-box" role="alert">{text}</p> : null;
+
+// Textarea + action button, used by Explain and Writing coach
+function TextCard({ title, label, placeholder, minLength, button, busy, loading, onSubmit, showCount }) {
+  const [text, setText] = useState("");
+  return (
+    <div className="card">
+      <h2>{title}</h2>
+      <textarea aria-label={label} maxLength={3000} value={text} placeholder={placeholder}
+        onChange={e => setText(e.target.value)} />
+      <div className="row">
+        <button className="main" disabled={loading || text.trim().length < minLength}
+          onClick={() => onSubmit(text.trim())}>
+          {loading ? busy : button}
+        </button>
+        {showCount && <span className="muted">{text.length} / 3000</span>}
+      </div>
+    </div>
+  );
+}
+
+// Table of words, used by Explain and My words
+function WordsTable({ words, nativeLabel }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>Term</th><th>Meaning</th><th>{nativeLabel}</th></tr></thead>
+        <tbody>
+          {words.map(w => (
+            <tr key={w.term}><td><b>{w.term}</b></td><td>{w.meaning}</td><td>{w.native_term}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---- Screens
+function Explain({ language }) {
+  const [{ loading, error, result }, run] = useApi();
+  return (
+    <div className="stack">
+      <TextCard title="Paste a lecture or textbook passage" label="Passage"
+        placeholder="Paste at least one sentence here" minLength={10}
+        button="Explain" busy="Explaining..." loading={loading} showCount
+        onSubmit={text => run("/explain", { text, language, username: USERNAME })} />
+      <ErrorMessage text={error} />
+      {result && (
+        <div className="card">
+          <h2>In simple English</h2>
+          <p>{result.simple_english}</p>
+          <h2 className="gap">In {language}</h2>
+          <p>{result.native_explanation}</p>
+          <h2 className="gap">Key words</h2>
+          <WordsTable words={result.glossary || []} nativeLabel={language} />
+          <p className="muted" style={{ marginTop: 10 }}>These key words are saved in the My words screen.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WritingCoach({ language }) {
+  const [{ loading, error, result }, run] = useApi();
+  const mistakes = result?.errors || [];
+  return (
+    <div className="stack">
+      <TextCard title="Write your answer" label="Your answer"
+        placeholder="Type or paste your answer here" minLength={5}
+        button="Check my writing" busy="Checking..." loading={loading}
+        onSubmit={text => run("/writing-coach", { text, language })} />
+      <ErrorMessage text={error} />
+      {result && (
+        <div className="card">
+          <h2>{mistakes.length ? mistakes.length + " things to improve" : "No mistakes found"}</h2>
+          {mistakes.map((m, i) => (
+            <div key={i} style={{ padding: "8px 0", borderTop: "1px solid var(--border)" }}>
+              <p><del>{m.original}</del> → <ins>{m.fix}</ins></p>
+              <p className="muted">{m.why}</p>
+              <p>{m.why_native}</p>
+            </div>
+          ))}
+          <h2 className="gap">Corrected text</h2>
+          <p>{result.corrected_text}</p>
+          <h2>More academic version</h2>
+          <p>{result.academic_version}</p>
+          <h2>Tip</h2>
+          <p>{result.tip}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuizPlayer({ questions }) {
+  const [current, setCurrent] = useState(0);
+  const [chosen, setChosen] = useState(null);
+  const [score, setScore] = useState(0);
+
+  if (current >= questions.length) {
+    return <div className="card"><h2>You scored {score} out of {questions.length}</h2></div>;
+  }
+
+  const q = questions[current];
+  const answered = chosen !== null;
+  const correct = chosen === q.answer_index;
+  const choose = i => {
+    if (answered) return;
+    setChosen(i);
+    if (i === q.answer_index) setScore(score + 1);
+  };
+  const next = () => { setCurrent(current + 1); setChosen(null); };
+  const optionClass = i => !answered ? "" : i === q.answer_index ? "correct" : i === chosen ? "wrong" : "";
+
+  return (
+    <div className="card">
+      <p className="muted">Question {current + 1} of {questions.length}</p>
+      <h2>{q.question}</h2>
+      <div className="options">
+        {q.options.map((option, i) => (
+          <button key={i} disabled={answered} className={optionClass(i)} onClick={() => choose(i)}>{option}</button>
+        ))}
+      </div>
+      {answered && (
+        <div>
+          <p className={correct ? "good" : "bad"}>{correct ? "Correct. " : "Not quite. "}{q.explanation}</p>
+          <button className="main" onClick={next}>{current + 1 === questions.length ? "See score" : "Next"}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Quiz() {
+  const [count, setCount] = useState(5);
+  const [{ loading, error, result }, run] = useApi();
+  return (
+    <div className="stack">
+      <div className="card row">
+        <label>Questions{" "}
+          <select value={count} onChange={e => setCount(Number(e.target.value))}>
+            {[3, 5, 8, 10].map(n => <option key={n}>{n}</option>)}
+          </select>
+        </label>
+        <button className="main" disabled={loading} onClick={() => run("/quiz", { username: USERNAME, count })}>
+          {loading ? "Making quiz..." : "Start quiz from my words"}
+        </button>
+      </div>
+      <ErrorMessage text={error} />
+      {result && <QuizPlayer questions={result.questions} />}
+    </div>
+  );
+}
+
+function MyWords() {
+  const [{ error, result }, run] = useApi();
+  const load = () => run("/vocab/" + USERNAME);
+  useEffect(() => { load(); }, []);
+  const words = result?.terms;
+
+  return (
+    <div className="card">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h2>My words{words ? " (" + words.length + ")" : ""}</h2>
+        <button onClick={load}>Refresh</button>
+      </div>
+      <ErrorMessage text={error} />
+      {words && !words.length && <p className="muted">No words yet. Explain a passage and its key words are saved here.</p>}
+      {words && words.length > 0 && <WordsTable words={words} nativeLabel="Native term" />}
+    </div>
+  );
+}
+
+// ---- App
+function App() {
+  const [tab, setTab] = useState("Explain");
+  const [language, setLanguage] = useState("Hindi");
+  const [online, setOnline] = useState(false);
+
+  useEffect(() => {
+    callBackend("/health").then(() => setOnline(true), () => setOnline(false));
+  }, []);
+
+  const screens = {
+    "Explain": <Explain language={language} />,
+    "Writing coach": <WritingCoach language={language} />,
+    "Quiz": <Quiz />,
+    "My words": <MyWords />,
+  };
+
+  return (
+    <>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h1>Language <span>Bridger</span></h1>
+        <span className={"pill " + (online ? "good" : "bad")}>{online ? "Backend connected" : "Backend not running"}</span>
+      </div>
+      <div className="row">
+        <label>Language{" "}
+          <select value={language} onChange={e => setLanguage(e.target.value)}>
+            {LANGUAGES.map(n => <option key={n}>{n}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="row">
+        {TABS.map(t => (
+          <button key={t} className={t === tab ? "selected" : ""} onClick={() => setTab(t)}>{t}</button>
+        ))}
+      </div>
+      {screens[tab]}
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
