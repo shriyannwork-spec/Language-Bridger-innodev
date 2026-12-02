@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Language Bridger</title>
 
-<!-- STYLES: colours and layout. Change the colours in :root to restyle the whole page. -->
+
 <style>
 :root {
   --background: #F2F5F7;
@@ -19,7 +19,7 @@
   --bad: #B3261E;
   --soft: #D3EEE8;
 }
-/* Dark colours, used automatically when the computer is in dark mode */
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0D1620; --card: #14212E; --text: #E7EEF5; --muted: #9DAFC3;
@@ -70,47 +70,33 @@ ins { color: var(--good); text-decoration: none; font-weight: 600; }
 <body>
 <div id="root"></div>
 
-<!-- LIBRARIES: React (the framework) and Babel (lets the browser read the JSX below). -->
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.24.0/babel.min.js"></script>
 
 <script type="text/babel">
-/*
-  HOW THIS FILE IS ORGANISED
-  1. Settings        - the backend address and the language list
-  2. callBackend()   - one function that talks to your Python backend
-  3. Components      - one small function per screen: Explain, WritingCoach, Quiz, MyWords
-  4. App             - the top bar and the tabs, which decides which screen to show
-*/
 
 const { useState, useEffect } = React;
 
-// ---------------------------------------------------------------- 1. Settings
-const BACKEND_URL = "http://localhost:8000";   // where "uvicorn main:app --reload" is running
+
+const BACKEND_URL = "http://localhost:8000";   
 const LANGUAGES = ["Hindi", "Bengali", "Tamil", "Marathi", "Telugu", "Gujarati", "Urdu"];
 
-// Your backend saves words under a username. There is no login yet,
-// so every word is saved under this one shared name.
+
 const USERNAME = "student";
 
 
-// ---------------------------------------------------------------- 2. Talking to the backend
-
-// Turns the backend's error into a sentence we can show on the screen.
 function getErrorMessage(detail, status) {
   if (typeof detail === "string") {
-    return detail;                                   // normal error: already a sentence
+    return detail;                              
   }
   if (Array.isArray(detail)) {
-    return detail.map(item => item.msg).join(", ");  // validation error: a list of problems
+    return detail.map(item => item.msg).join(", ");  
   }
   return "Request failed (code " + status + ")";
 }
 
-// Sends a request to the backend and returns its answer.
-//   callBackend("/health")                    -> a GET request (just asks for data)
-//   callBackend("/explain", { text: "..." })  -> a POST request (sends data)
 async function callBackend(path, data) {
   let response;
   try {
@@ -131,7 +117,7 @@ async function callBackend(path, data) {
   try {
     result = await response.json();
   } catch (error) {
-    // the reply was not JSON; keep the empty result
+
   }
 
   if (!response.ok) {
@@ -140,7 +126,7 @@ async function callBackend(path, data) {
   return result;
 }
 
-// A red box that shows an error. Shows nothing when there is no error.
+
 function ErrorMessage({ text }) {
   if (!text) {
     return null;
@@ -149,9 +135,6 @@ function ErrorMessage({ text }) {
 }
 
 
-// ---------------------------------------------------------------- 3. Screens
-
-// SCREEN 1: paste a passage, get a simple explanation and key words
 function Explain({ language }) {
   const [text, setText] = useState("");          // what the student typed
   const [loading, setLoading] = useState(false); // true while waiting for the backend
@@ -235,7 +218,7 @@ function Explain({ language }) {
 }
 
 
-// SCREEN 2: write an answer, get grammar help
+// write an answer, get grammar help
 function WritingCoach({ language }) {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -303,13 +286,13 @@ function WritingCoach({ language }) {
 }
 
 
-// SCREEN 3a: shows the quiz questions one at a time
+//  shows the quiz questions one at a time
 function QuizPlayer({ questions }) {
-  const [current, setCurrent] = useState(0);    // which question we are on (0 = first)
-  const [chosen, setChosen] = useState(null);   // which option the student clicked
+  const [current, setCurrent] = useState(0);    
+  const [chosen, setChosen] = useState(null);   
   const [score, setScore] = useState(0);
 
-  // All questions answered: show the final score
+ 
   if (current >= questions.length) {
     return (
       <div className="card">
@@ -324,7 +307,7 @@ function QuizPlayer({ questions }) {
 
   function handleChoose(index) {
     if (hasAnswered) {
-      return;   // ignore clicks after the first answer
+      return;   
     }
     setChosen(index);
     if (index === question.answer_index) {
@@ -337,16 +320,16 @@ function QuizPlayer({ questions }) {
     setChosen(null);
   }
 
-  // Decides the colour of an option button after the student answers.
+
   function optionClass(index) {
     if (!hasAnswered) {
       return "";
     }
     if (index === question.answer_index) {
-      return "correct";   // always mark the right answer green
+      return "correct"; 
     }
     if (index === chosen) {
-      return "wrong";     // mark the student's wrong choice red
+      return "wrong";   
     }
     return "";
   }
@@ -385,7 +368,7 @@ function QuizPlayer({ questions }) {
 }
 
 
-// SCREEN 3: asks the backend for a quiz made from the student's saved words
+// asks the backend for a quiz made from the student's saved words
 function Quiz() {
   const [count, setCount] = useState(5);
   const [loading, setLoading] = useState(false);
@@ -432,7 +415,7 @@ function Quiz() {
 }
 
 
-// SCREEN 4: lists the words saved for this student
+// lists the words saved for this student
 function MyWords() {
   const [words, setWords] = useState(null);   // null means "not loaded yet"
   const [error, setError] = useState("");
@@ -488,7 +471,7 @@ function MyWords() {
 }
 
 
-// ---------------------------------------------------------------- 4. The main app
+// The main app
 
 const TABS = ["Explain", "Writing coach", "Quiz", "My words"];
 
